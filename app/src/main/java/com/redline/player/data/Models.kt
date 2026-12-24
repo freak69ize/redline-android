@@ -67,6 +67,14 @@ fun Settings.shelfTitle(): String = appTitle.trim().ifBlank { "Redline" }
 
 fun Settings.usesGif(): Boolean = backdrop == "gif" && !gifId.isNullOrBlank() && !gifId.startsWith("asset:")
 
+data class UpgradeOffer(
+    val versionName: String,
+    val notes: String,
+    val apkUrl: String,
+    val downloading: Boolean = false,
+    val percent: Int = 0,
+)
+
 data class UiState(
     val videos: List<VideoItem> = emptyList(),
     val gifs: List<UserGif> = emptyList(),
@@ -82,6 +90,8 @@ data class UiState(
     val ready: Boolean = false,
     val busy: Boolean = false,
     val pip: Boolean = false,
+    val upgrade: UpgradeOffer? = null,
+    val upgradeMessage: String? = null,
 )
 
 sealed interface PlayerCommand {

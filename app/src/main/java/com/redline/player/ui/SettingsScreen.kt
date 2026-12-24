@@ -99,6 +99,8 @@ fun SettingsScreen(
     onMoveRow: (String, Int) -> Unit,
     onDeleteRow: (String) -> Unit,
     onClose: () -> Unit,
+    upgradeDetail: String,
+    onCheckUpgrade: () -> Unit,
     closeRequester: FocusRequester,
     panelMax: Dp = 560.dp,
 ) {
@@ -171,6 +173,11 @@ fun SettingsScreen(
             MenuRow("Library", "Folders and rows") { page = "library" }
             MenuRow("Playback", "Seek, speed, picture, repeat") { page = "playback" }
             MenuRow("Subtitles", "Size of the captions") { page = "subtitles" }
+            Spacer(Modifier.height(8.dp))
+            MenuRow(
+                "Check for Upgrade",
+                upgradeDetail,
+            ) { onCheckUpgrade() }
         }
         if (page == "theming") {
         Text("The shelf behind this panel shows through.", color = LocalSelectorColor.current, fontSize = 12.sp)

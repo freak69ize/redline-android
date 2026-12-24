@@ -12,14 +12,18 @@ import com.redline.player.data.Screen
 import com.redline.player.data.Settings
 import com.redline.player.data.ShelfRow
 import com.redline.player.data.UiState
+import com.redline.player.data.UpgradeOffer
 import com.redline.player.data.UserGif
 import com.redline.player.data.VideoItem
 import com.redline.player.data.videosFor
+import com.redline.player.update.UpgradeClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,6 +39,15 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _commands = MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 8)
     val commands = _commands.asSharedFlow()
+
+    private val _installApk = MutableSharedFlow<File>(extraBufferCapacity = 1)
+    val installApk = _installApk.asSharedFlow()
+
+    private val _askSources = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val askSources = _askSources.asSharedFlow()
+
+    private var downloadJob: Job? = null
+    private var pendingInstall: File? = null
 
     init {
         viewModelScope.launch {
@@ -97,6 +110,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun handleBack(): Boolean {
         val current = _state.value
+        if (current.upgrade != null) {
+            laterUpgrade()
+            return true
+        }
         if (current.confirmUri != null) {
             _state.value = current.copy(confirmUri = null)
             return true
@@ -114,6 +131,89 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             return true
         }
         return false
+    }
+
+    fun checkForUpgrade() {
+        if (_state.value.upgrade?.downloading == true) return
+        viewModelScope.launch {
+            _state.update { it.copy(upgradeMessage = "Checking for an upgrade…", upgrade = null) }
+            val result = runCatching { withContext(Dispatchers.IO) { UpgradeClient.fetchLatest() } }
+            val remote = result.getOrNull()
+            val local = BuildConfig.VERSION_NAME
+            when {
+                result.isFailure -> _state.update {
+                    it.copy(upgradeMessage = "Couldn't reach GitHub. Try again.")
+                }
+                remote == null || !UpgradeClient.isNewer(remote.versionName, local) -> _state.update {
+                    it.copy(upgradeMessage = "Redline $local is the latest.")
+                }
+                else -> _state.update {
+                    it.copy(
+                        upgradeMessage = null,
+                        upgrade = UpgradeOffer(
+                            versionName = remote.versionName,
+                            notes = remote.notes.ifBlank { "A newer Redline is ready to install." },
+                            apkUrl = remote.apkUrl,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun laterUpgrade() {
+        downloadJob?.cancel()
+        pendingInstall = null
+        _state.update { it.copy(upgrade = null) }
+    }
+
+    fun confirmUpdate() {
+        val offer = _state.value.upgrade ?: return
+        if (offer.downloading) return
+        val app = getApplication<Application>()
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            _askSources.tryEmit(Unit)
+        }
+        downloadJob = viewModelScope.launch {
+            val file = File(app.cacheDir, "redline-update.apk")
+            _state.update { state ->
+                val current = state.upgrade ?: return@update state
+                state.copy(upgrade = current.copy(downloading = true, percent = 0))
+            }
+            val downloaded = runCatching {
+                withContext(Dispatchers.IO) {
+                    UpgradeClient.download(offer.apkUrl, file) { percent ->
+                        _state.update { state ->
+                            val current = state.upgrade ?: return@update state
+                            state.copy(upgrade = current.copy(downloading = true, percent = percent))
+                        }
+                    }
+                }
+            }
+            if (downloaded.isFailure || !file.exists() || file.length() <= 0L) {
+                _state.update { state ->
+                    state.copy(
+                        upgrade = state.upgrade?.copy(downloading = false),
+                        upgradeMessage = "Download failed. Try again.",
+                    )
+                }
+                return@launch
+            }
+            if (app.packageManager.canRequestPackageInstalls()) {
+                _installApk.tryEmit(file)
+            } else {
+                pendingInstall = file
+            }
+        }
+    }
+
+    fun onUnknownSourcesReturned() {
+        val file = pendingInstall ?: return
+        val app = getApplication<Application>()
+        if (file.exists() && app.packageManager.canRequestPackageInstalls()) {
+            pendingInstall = null
+            _installApk.tryEmit(file)
+        }
     }
 
     fun seek(forward: Boolean) {

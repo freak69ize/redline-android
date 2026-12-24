@@ -219,10 +219,20 @@ fun RedlineApp(
                         onMoveRow = vm::moveRow,
                         onDeleteRow = vm::deleteRow,
                         onClose = { vm.handleBack() },
+                        upgradeDetail = state.upgradeMessage ?: "Look on GitHub for a newer Redline.",
+                        onCheckUpgrade = vm::checkForUpgrade,
                         closeRequester = settingsFocus,
                         panelMax = LocalConfiguration.current.screenWidthDp.dp / 2,
                     )
                 }
+            }
+            val offer = state.upgrade
+            if (offer != null) {
+                UpgradeDialog(
+                    offer = offer,
+                    onUpdate = vm::confirmUpdate,
+                    onLater = vm::laterUpgrade,
+                )
             }
             if (state.screen != Screen.Player && !tv) {
                 OnScreenDpad(

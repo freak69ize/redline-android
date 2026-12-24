@@ -1,20 +1,28 @@
 package com.redline.player
 
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.app.PictureInPictureParams
+import android.provider.Settings
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.OnBackPressedCallback
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModelProvider
 import com.redline.player.data.Screen
 import com.redline.player.ui.RedlineApp
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileInputStream
 
 class MainActivity : ComponentActivity() {
     private lateinit var vm: LibraryViewModel
@@ -36,6 +44,10 @@ class MainActivity : ComponentActivity() {
 
     private val splashPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.setSplash(uri)
+    }
+
+    private val unknownSourcesLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (::vm.isInitialized) vm.onUnknownSourcesReturned()
     }
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -61,6 +73,14 @@ class MainActivity : ComponentActivity() {
             },
         )
         setContent {
+            LaunchedEffect(vm) {
+                launch {
+                    vm.askSources.collect { openUnknownSources() }
+                }
+                launch {
+                    vm.installApk.collect { file -> installDownloadedApk(file) }
+                }
+            }
             RedlineApp(
                 vm = vm,
                 onAddVideos = { videoPicker.launch(arrayOf("video/*")) },
@@ -205,5 +225,34 @@ class MainActivity : ComponentActivity() {
             keyCode == KeyEvent.KEYCODE_ENTER ||
             keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
             keyCode == KeyEvent.KEYCODE_BUTTON_A
+    }
+
+    private fun openUnknownSources() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:$packageName"),
+        )
+        runCatching { unknownSourcesLauncher.launch(intent) }
+    }
+
+    private fun installDownloadedApk(file: File) {
+        val installer = packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val sessionId = installer.createSession(params)
+        val session = installer.openSession(sessionId)
+        session.openWrite("redline.apk", 0, file.length()).use { output ->
+            FileInputStream(file).use { input -> input.copyTo(output) }
+            session.fsync(output)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val pending = PendingIntent.getBroadcast(
+            this,
+            sessionId,
+            Intent(this, InstallResultReceiver::class.java),
+            flags,
+        )
+        session.commit(pending.intentSender)
+        session.close()
     }
 }
