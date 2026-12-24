@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +77,7 @@ import com.redline.player.data.FolderEntry
 import com.redline.player.data.Settings
 import com.redline.player.data.UserGif
 import com.redline.player.data.usesGif
+import com.redline.player.listFileExplorers
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -173,6 +175,9 @@ fun SettingsScreen(
             MenuRow("Library", "Folders and rows") { page = "library" }
             MenuRow("Playback", "Seek, speed, picture, repeat") { page = "playback" }
             MenuRow("Subtitles", "Size of the captions") { page = "subtitles" }
+            FileExplorerPicker(settings.fileExplorerPackage) { packageName ->
+                onChange(settings.copy(fileExplorerPackage = packageName))
+            }
             Spacer(Modifier.height(8.dp))
             MenuRow(
                 "Check for Upgrade",
@@ -388,6 +393,23 @@ private fun MenuRow(
     ) {
         Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(detail, color = LocalSelectorColor.current, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun FileExplorerPicker(selected: String?, onSelect: (String?) -> Unit) {
+    val context = LocalContext.current
+    val explorers = remember { listFileExplorers(context) }
+    val options = buildList {
+        add(null to "System default")
+        explorers.forEach { add(it.packageName to it.label) }
+        if (selected != null && explorers.none { it.packageName == selected }) {
+            add(selected to selected)
+        }
+    }
+    ChoiceLine("Preferred File Explorer", options, selected, onSelect)
+    if (explorers.isEmpty()) {
+        Text("No other file explorers are installed.", color = LocalSelectorColor.current, fontSize = 12.sp)
     }
 }
 

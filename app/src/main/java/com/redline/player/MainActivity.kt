@@ -30,19 +30,23 @@ class MainActivity : ComponentActivity() {
     private var selectDown = false
     private var eatSelectUp = false
 
-    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    private fun explorerPackage(): String? {
+        return if (::vm.isInitialized) vm.state.value.settings.fileExplorerPackage else null
+    }
+
+    private val videoPicker = registerForActivityResult(ExplorerOpenDocuments(::explorerPackage)) { uris ->
         vm.addVideos(uris)
     }
 
-    private val gifPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val gifPicker = registerForActivityResult(ExplorerOpenDocument(::explorerPackage)) { uri ->
         if (uri != null) vm.addGif(uri)
     }
 
-    private val logoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val logoPicker = registerForActivityResult(ExplorerOpenDocument(::explorerPackage)) { uri ->
         if (uri != null) vm.setLogo(uri)
     }
 
-    private val splashPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val splashPicker = registerForActivityResult(ExplorerOpenDocument(::explorerPackage)) { uri ->
         if (uri != null) vm.setSplash(uri)
     }
 
@@ -50,7 +54,7 @@ class MainActivity : ComponentActivity() {
         if (::vm.isInitialized) vm.onUnknownSourcesReturned()
     }
 
-    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    private val folderPicker = registerForActivityResult(ExplorerOpenTree(::explorerPackage)) { uri ->
         if (uri == null) return@registerForActivityResult
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
         try {
