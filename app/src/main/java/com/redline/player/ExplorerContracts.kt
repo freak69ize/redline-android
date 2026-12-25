@@ -12,9 +12,48 @@ import java.io.File
 
 class ExplorerOpenDocuments(
     private val packageName: () -> String?,
-) : ActivityResultContracts.OpenMultipleDocuments() {
+) : ActivityResultContract<Array<String>, List<Uri>>() {
     override fun createIntent(context: Context, input: Array<String>): Intent {
-        return super.createIntent(context, input).preferExplorer(context, packageName(), allowGetContent = true)
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .putExtra(Intent.EXTRA_MIME_TYPES, input)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            .setType("*/*")
+            .addCategory(Intent.CATEGORY_OPENABLE)
+        val pkg = packageName()
+        if (pkg.isNullOrBlank()) return intent
+        val component = runCatching { Intent(intent).setPackage(pkg).resolveActivity(context.packageManager) }.getOrNull()
+        if (component != null) {
+            intent.component = component
+            return intent
+        }
+        val getContent = Intent(Intent.ACTION_GET_CONTENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, input)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        val alt = runCatching { Intent(getContent).setPackage(pkg).resolveActivity(context.packageManager) }.getOrNull()
+        if (alt != null) {
+            getContent.component = alt
+            return getContent
+        }
+        return intent
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
+        if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
+        val uris = ArrayList<Uri>()
+        runCatching {
+            val raw = intent.dataString
+            if (!raw.isNullOrBlank()) uris += Uri.parse(raw)
+        }
+        runCatching {
+            val clip = intent.clipData ?: return@runCatching
+            for (index in 0 until clip.itemCount) {
+                val uri = clip.getItemAt(index)?.uri ?: continue
+                if (uri !in uris) uris += uri
+            }
+        }
+        return uris
     }
 }
 

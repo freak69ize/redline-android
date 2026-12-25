@@ -36,10 +36,15 @@ class MainActivity : ComponentActivity() {
         return if (::vm.isInitialized) vm.state.value.settings.fileExplorerPackage else null
     }
 
+    private var pickingRow = false
+
     private val videoPicker = registerForActivityResult(ExplorerOpenDocuments(::explorerPackage)) { uris ->
         val row = pendingRowName
         pendingRowName = ""
-        vm.addVideos(uris, row)
+        pickingRow = false
+        window?.decorView?.post {
+            runCatching { if (::vm.isInitialized) vm.addVideos(uris, row) }
+        }
     }
 
     private val gifPicker = registerForActivityResult(ExplorerOpenDocument(::explorerPackage)) { uri ->
@@ -88,7 +93,8 @@ class MainActivity : ComponentActivity() {
                 vm = vm,
                 onAddVideos = {
                     pendingRowName = ""
-                    videoPicker.launch(arrayOf("video/*"))
+                    pickingRow = false
+                    runCatching { videoPicker.launch(arrayOf("video/*")) }
                 },
                 onAddGif = { gifPicker.launch(arrayOf("image/gif", "image/png", "image/jpeg")) },
                 onPickLogo = { logoPicker.launch(arrayOf("image/jpeg", "image/png")) },
@@ -105,7 +111,14 @@ class MainActivity : ComponentActivity() {
                 },
                 onAddRow = { name ->
                     pendingRowName = name.trim()
-                    videoPicker.launch(arrayOf("video/*"))
+                    pickingRow = true
+                    val opened = runCatching { videoPicker.launch(arrayOf("video/*")) }.isSuccess
+                    if (!opened) {
+                        val row = pendingRowName
+                        pendingRowName = ""
+                        pickingRow = false
+                        if (row.isNotBlank()) vm.addVideos(emptyList(), row)
+                    }
                 },
                 onPip = { enterPip() },
             )
@@ -122,7 +135,18 @@ class MainActivity : ComponentActivity() {
             super.onActivityResult(requestCode, resultCode, data)
         } catch (_: Throwable) {
             val raw = runCatching { data?.dataString }.getOrNull() ?: return
-            acceptFolder(Uri.parse(raw))
+            val uri = Uri.parse(raw)
+            if (pickingRow || pendingRowName.isNotBlank()) {
+                pendingRowName.let { row ->
+                    pendingRowName = ""
+                    pickingRow = false
+                    window?.decorView?.post {
+                        runCatching { if (::vm.isInitialized) vm.addVideos(listOf(uri), row) }
+                    }
+                }
+            } else {
+                acceptFolder(uri)
+            }
         }
     }
 
@@ -155,7 +179,7 @@ class MainActivity : ComponentActivity() {
         folderGuardInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            val folder = if (thread == Looper.getMainLooper().thread) folderFromDeliveryCrash(error) else null
+            val folder = if (thread == Looper.getMainLooper().thread && !pickingRow) folderFromDeliveryCrash(error) else null
             if (folder != null) {
                 runCatching { File(filesDir, "pending-folder.txt").writeText(folder) }
                 window?.decorView?.post { consumePendingFolder() }

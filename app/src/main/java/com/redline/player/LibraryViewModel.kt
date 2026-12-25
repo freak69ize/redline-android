@@ -399,24 +399,29 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 for (uri in uris) {
                     val key = uri.toString()
                     if (!existing.add(key)) continue
-                    val mime = getApplication<Application>().contentResolver.getType(uri).orEmpty()
-                    val name = withContext(Dispatchers.IO) { store.readDisplayName(uri) }
-                    if (!mime.startsWith("video/") && !isVideoName(name)) continue
-                    takeGrant(uri)
-                    val item = withContext(Dispatchers.IO) {
-                        val id = key.hashCode().toUInt().toString(16)
-                        VideoItem(
-                            uri = key,
-                            title = name.substringBeforeLast('.').replace('_', ' ').ifBlank { name },
-                            durationMs = store.readDuration(uri),
-                            sizeBytes = store.readSize(uri),
-                            addedAt = System.currentTimeMillis(),
-                            favorite = false,
-                            favoredAt = 0L,
-                            positionMs = 0L,
-                            thumbPath = store.writeThumb(uri, id),
-                        )
-                    }
+                    val item = runCatching {
+                        val mime = getApplication<Application>().contentResolver.getType(uri).orEmpty()
+                        val name = withContext(Dispatchers.IO) { store.readDisplayName(uri) }
+                        if (!mime.startsWith("video/") && !isVideoName(name)) {
+                            null
+                        } else {
+                            takeGrant(uri)
+                            withContext(Dispatchers.IO) {
+                                val id = key.hashCode().toUInt().toString(16)
+                                VideoItem(
+                                    uri = key,
+                                    title = name.substringBeforeLast('.').replace('_', ' ').ifBlank { name },
+                                    durationMs = store.readDuration(uri),
+                                    sizeBytes = store.readSize(uri),
+                                    addedAt = System.currentTimeMillis(),
+                                    favorite = false,
+                                    favoredAt = 0L,
+                                    positionMs = 0L,
+                                    thumbPath = store.writeThumb(uri, id),
+                                )
+                            }
+                        }
+                    }.getOrNull() ?: continue
                     added += item
                 }
                 val clean = rowName.trim().take(32)
@@ -436,6 +441,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+            } catch (_: Exception) {
             } finally {
                 _state.value = _state.value.copy(
                     busy = false,
