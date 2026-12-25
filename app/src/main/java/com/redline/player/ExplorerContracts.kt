@@ -15,28 +15,12 @@ class ExplorerOpenDocuments(
 ) : ActivityResultContract<Array<String>, List<Uri>>() {
     override fun createIntent(context: Context, input: Array<String>): Intent {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .putExtra(Intent.EXTRA_MIME_TYPES, input)
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            .setType("*/*")
-            .addCategory(Intent.CATEGORY_OPENABLE)
-        val pkg = packageName()
-        if (pkg.isNullOrBlank()) return intent
-        val component = runCatching { Intent(intent).setPackage(pkg).resolveActivity(context.packageManager) }.getOrNull()
-        if (component != null) {
-            intent.component = component
-            return intent
-        }
-        val getContent = Intent(Intent.ACTION_GET_CONTENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
             .putExtra(Intent.EXTRA_MIME_TYPES, input)
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        val alt = runCatching { Intent(getContent).setPackage(pkg).resolveActivity(context.packageManager) }.getOrNull()
-        if (alt != null) {
-            getContent.component = alt
-            return getContent
-        }
-        return intent
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        return intent.targeted(context, packageName())
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
@@ -70,16 +54,17 @@ class ExplorerOpenTree(
 ) : ActivityResultContract<Uri?, Uri?>() {
     override fun createIntent(context: Context, input: Uri?): Intent {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addCategory(Intent.CATEGORY_DEFAULT)
+            .addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+            )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && input != null) {
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
         }
-        val pkg = packageName()
-        if (!pkg.isNullOrBlank()) {
-            val targeted = Intent(intent).setPackage(pkg)
-            val component = runCatching { targeted.resolveActivity(context.packageManager) }.getOrNull()
-            if (component != null) intent.component = component
-        }
-        return intent
+        return intent.targeted(context, packageName())
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
@@ -101,4 +86,11 @@ class ExplorerOpenTree(
             else -> null
         }
     }
+}
+
+private fun Intent.targeted(context: Context, packageName: String?): Intent {
+    if (packageName.isNullOrBlank()) return this
+    val scoped = Intent(this).setPackage(packageName)
+    val resolved = runCatching { scoped.resolveActivity(context.packageManager) }.getOrNull()
+    return if (resolved != null) scoped else this
 }

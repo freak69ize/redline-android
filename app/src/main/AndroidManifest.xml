@@ -28,6 +28,7 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+            <category android:name="android.intent.category.DEFAULT" />
         </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />

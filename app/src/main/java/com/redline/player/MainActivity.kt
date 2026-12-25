@@ -152,9 +152,10 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 if (!::vm.isInitialized) return@post
                 if (uri.scheme == "content") {
-                    runCatching {
-                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
+                    val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    runCatching { contentResolver.takePersistableUriPermission(uri, read) }
+                    runCatching { contentResolver.takePersistableUriPermission(uri, read or write) }
                 }
                 if (folderExcluded) vm.excludeFolder(uri) else vm.includeFolder(uri)
             }

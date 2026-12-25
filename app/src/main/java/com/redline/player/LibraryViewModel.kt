@@ -400,24 +400,26 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     val key = uri.toString()
                     if (!existing.add(key)) continue
                     val item = runCatching {
+                        takeGrant(uri)
                         val mime = getApplication<Application>().contentResolver.getType(uri).orEmpty()
                         val name = withContext(Dispatchers.IO) { store.readDisplayName(uri) }
-                        if (!mime.startsWith("video/") && !isVideoName(name)) {
+                        val video = mime.startsWith("video/") || mime.isBlank() ||
+                            mime == "application/octet-stream" || isVideoName(name)
+                        if (!video) {
                             null
                         } else {
-                            takeGrant(uri)
                             withContext(Dispatchers.IO) {
                                 val id = key.hashCode().toUInt().toString(16)
                                 VideoItem(
                                     uri = key,
                                     title = name.substringBeforeLast('.').replace('_', ' ').ifBlank { name },
-                                    durationMs = store.readDuration(uri),
+                                    durationMs = 0L,
                                     sizeBytes = store.readSize(uri),
                                     addedAt = System.currentTimeMillis(),
                                     favorite = false,
                                     favoredAt = 0L,
                                     positionMs = 0L,
-                                    thumbPath = store.writeThumb(uri, id),
+                                    thumbPath = "",
                                 )
                             }
                         }
@@ -446,6 +448,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+                if (added.isNotEmpty()) refreshThumbs(added)
             } catch (_: Exception) {
             } finally {
                 _state.value = _state.value.copy(
@@ -460,16 +463,17 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true)
         try {
-                val name = withContext(Dispatchers.IO) { store.treeName(uri) }
+                takeGrant(uri)
+                val name = runCatching { withContext(Dispatchers.IO) { store.treeName(uri) } }.getOrDefault("Folder")
                 val excluded = _state.value.folders.filter { it.excluded }.map { it.uri }
-                val found = withContext(Dispatchers.IO) { store.findVideos(uri, excluded) }
+                val found = runCatching { withContext(Dispatchers.IO) { store.findVideos(uri, excluded) } }.getOrDefault(emptyList())
                 val existing = _state.value.videos.map { it.uri }.toMutableSet()
                 val added = mutableListOf<VideoItem>()
                 for (hit in found) {
                     if (!existing.add(hit.uri.toString())) continue
                     runCatching { takeGrant(hit.uri) }
                     val item = runCatching {
-                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString()) }
+                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString(), readMetadata = false) }
                     }.getOrNull() ?: continue
                     added += item
                 }
@@ -482,6 +486,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                         focusedUri = added.firstOrNull()?.uri ?: current.focusedUri,
                     )
                 }
+                if (added.isNotEmpty()) refreshThumbs(added)
             } catch (_: Exception) {
                 // A file explorer can return a folder the system picker would not.
             } finally {
