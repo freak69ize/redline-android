@@ -76,6 +76,7 @@ fun RedlineApp(
     onPickSplash: () -> Unit,
     onAddFolder: () -> Unit,
     onExcludeFolder: () -> Unit,
+    onAddRow: (String) -> Unit,
     onPip: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -214,7 +215,7 @@ fun RedlineApp(
                         onAddFolder = onAddFolder,
                         onExcludeFolder = onExcludeFolder,
                         onRemoveFolder = vm::removeFolder,
-                        onAddRow = vm::addRow,
+                        onAddRow = onAddRow,
                         onRenameRow = vm::renameRow,
                         onMoveRow = vm::moveRow,
                         onDeleteRow = vm::deleteRow,
@@ -354,7 +355,8 @@ private fun DialogButton(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .tvFocus(),
+            .tvFocus(ButtonShape),
+        shape = ButtonShape,
         colors = ButtonDefaults.buttonColors(containerColor = Surface2, contentColor = Color.White),
     ) {
         Text(label)

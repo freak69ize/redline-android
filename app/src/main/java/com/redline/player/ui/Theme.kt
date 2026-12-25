@@ -32,6 +32,7 @@ val Surface2 = Color(0xFF1E1E1E)
 val Ink = Color(0xFFF4F4F5)
 val Muted = Color(0xFFA3A3A3)
 val Line = Color(0xFF2C2C2C)
+val ButtonShape = RoundedCornerShape(4.dp)
 
 val LocalSelectorColor = staticCompositionLocalOf { Color.White }
 

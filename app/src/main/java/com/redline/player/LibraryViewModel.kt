@@ -389,8 +389,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addVideos(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    fun addVideos(uris: List<Uri>, rowName: String = "") {
+        if (uris.isEmpty() && rowName.isBlank()) return
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true)
             val added = mutableListOf<VideoItem>()
@@ -419,9 +419,21 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     added += item
                 }
-                if (added.isNotEmpty()) {
+                val clean = rowName.trim().take(32)
+                if (added.isNotEmpty() || clean.isNotEmpty()) {
                     mutate { current ->
-                        current.copy(videos = (added + current.videos).distinctBy { it.uri })
+                        var rows = current.settings.rows
+                        var rowId: String? = null
+                        if (clean.isNotEmpty()) {
+                            val order = (rows.maxOfOrNull { it.order } ?: 0) + 1
+                            rowId = "row-$order-${clean.hashCode().toUInt().toString(16)}"
+                            rows = rows + ShelfRow(rowId, clean, order, "custom")
+                        }
+                        val tagged = if (rowId == null) added else added.map { it.copy(rowIds = listOf(rowId)) }
+                        current.copy(
+                            videos = (tagged + current.videos).distinctBy { it.uri },
+                            settings = if (rowId == null) current.settings else current.settings.copy(rows = rows),
+                        )
                     }
                 }
             } finally {

@@ -27,6 +27,7 @@ import java.io.FileInputStream
 class MainActivity : ComponentActivity() {
     private lateinit var vm: LibraryViewModel
     private var folderExcluded = false
+    private var pendingRowName = ""
     private var selectDown = false
     private var eatSelectUp = false
 
@@ -35,7 +36,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private val videoPicker = registerForActivityResult(ExplorerOpenDocuments(::explorerPackage)) { uris ->
-        vm.addVideos(uris)
+        val row = pendingRowName
+        pendingRowName = ""
+        vm.addVideos(uris, row)
     }
 
     private val gifPicker = registerForActivityResult(ExplorerOpenDocument(::explorerPackage)) { uri ->
@@ -87,7 +90,10 @@ class MainActivity : ComponentActivity() {
             }
             RedlineApp(
                 vm = vm,
-                onAddVideos = { videoPicker.launch(arrayOf("video/*")) },
+                onAddVideos = {
+                    pendingRowName = ""
+                    videoPicker.launch(arrayOf("video/*"))
+                },
                 onAddGif = { gifPicker.launch(arrayOf("image/gif", "image/png", "image/jpeg")) },
                 onPickLogo = { logoPicker.launch(arrayOf("image/jpeg", "image/png")) },
                 onPickSplash = {
@@ -100,6 +106,10 @@ class MainActivity : ComponentActivity() {
                 onExcludeFolder = {
                     folderExcluded = true
                     folderPicker.launch(null)
+                },
+                onAddRow = { name ->
+                    pendingRowName = name.trim()
+                    videoPicker.launch(arrayOf("video/*"))
                 },
                 onPip = { enterPip() },
             )

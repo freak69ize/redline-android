@@ -266,7 +266,8 @@ private fun EmptyShelf(onAdd: () -> Unit, modifier: Modifier = Modifier) {
         )
         Button(
             onClick = onAdd,
-            modifier = Modifier.padding(top = 16.dp).redFocus(),
+            modifier = Modifier.padding(top = 16.dp).tvFocus(ButtonShape),
+            shape = ButtonShape,
             colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Black),
         ) {
             Text("Add videos", fontWeight = FontWeight.SemiBold)

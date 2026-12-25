@@ -72,7 +72,8 @@ fun UpgradeDialog(
                 Button(
                     onClick = onUpdate,
                     enabled = !offer.downloading,
-                    modifier = Modifier.focusRequester(updateFocus).tvFocus(),
+                    modifier = Modifier.focusRequester(updateFocus).tvFocus(ButtonShape),
+                    shape = ButtonShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.White,
                         contentColor = Color.Black,
@@ -82,7 +83,8 @@ fun UpgradeDialog(
                 ) { Text("Update") }
                 Button(
                     onClick = onLater,
-                    modifier = Modifier.tvFocus(),
+                    modifier = Modifier.tvFocus(ButtonShape),
+                    shape = ButtonShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF1A1A1A),
                         contentColor = Color.White,

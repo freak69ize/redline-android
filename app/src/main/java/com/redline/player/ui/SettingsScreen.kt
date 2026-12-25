@@ -205,17 +205,17 @@ fun SettingsScreen(
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Black)
                 }
             }
-            Button(onClick = onPickLogo, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Logo JPG / PNG") }
+            Button(onClick = onPickLogo, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Logo JPG / PNG") }
             if (settings.logoUri != null) {
-                Button(onClick = onClearLogo, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Clear") }
+                Button(onClick = onClearLogo, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Clear") }
             }
         }
         Section("Splash")
         Text("PNG, JPG, GIF, or a video. Shown when Redline opens. Select skips it.", color = LocalSelectorColor.current, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPickSplash, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Choose splash") }
+            Button(onClick = onPickSplash, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Choose splash") }
             if (settings.splashUri != null) {
-                Button(onClick = onClearSplash, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Use built-in") }
+                Button(onClick = onClearSplash, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Use built-in") }
             }
         }
 
@@ -238,15 +238,16 @@ fun SettingsScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onAddGif, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Add GIF / JPG / PNG", color = Color.White) }
+            Button(onClick = onAddGif, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Add GIF / JPG / PNG", color = Color.White) }
             val gif = gifs.firstOrNull { it.uri == settings.gifId } ?: gifs.firstOrNull()
             if (gif != null && settings.usesGif()) {
                 Text(gif.name, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Button(onClick = { onRemoveGif(gif.uri) }, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Remove", color = Color.White) }
+                Button(onClick = { onRemoveGif(gif.uri) }, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Remove", color = Color.White) }
             } else if (gif != null) {
                 Button(
                     onClick = { onChange(settings.copy(backdrop = "gif", gifId = gif.uri)) },
-                    modifier = Modifier.tvFocus(),
+                    modifier = Modifier.tvFocus(ButtonShape),
+                    shape = ButtonShape,
                     colors = darkButton(),
                 ) { Text("Use GIF", color = Color.White) }
             }
@@ -268,8 +269,8 @@ fun SettingsScreen(
         Section("Folders")
         Text("Add a folder to scan videos. Exclude a folder to leave it out.", color = LocalSelectorColor.current, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onAddFolder, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Add folder") }
-            Button(onClick = onExcludeFolder, modifier = Modifier.tvFocus(), colors = darkButton()) { Text("Exclude folder") }
+            Button(onClick = onAddFolder, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Add folder") }
+            Button(onClick = onExcludeFolder, modifier = Modifier.tvFocus(ButtonShape), shape = ButtonShape, colors = darkButton()) { Text("Exclude folder") }
         }
         folders.forEach { folder ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -302,7 +303,8 @@ fun SettingsScreen(
                     onAddRow(rowDraft)
                     rowDraft = ""
                 },
-                modifier = Modifier.tvFocus(),
+                modifier = Modifier.tvFocus(ButtonShape),
+                shape = ButtonShape,
                 colors = darkButton(),
             ) { Text("Add") }
         }
@@ -436,7 +438,8 @@ private fun <T> ChoiceLine(label: String, options: List<Pair<T, String>>, select
                 val on = value == selected
                 Button(
                     onClick = { onSelect(value) },
-                    modifier = Modifier.tvFocus().height(36.dp),
+                    modifier = Modifier.tvFocus(ButtonShape).height(36.dp),
+                    shape = ButtonShape,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (on) Color.White else Surface2,
@@ -517,8 +520,8 @@ private fun StepButton(label: String, onClick: () -> Unit) {
         color = Color.White,
         fontSize = 13.sp,
         modifier = Modifier
-            .tvFocus()
-            .clip(RoundedCornerShape(8.dp))
+            .tvFocus(ButtonShape)
+            .clip(ButtonShape)
             .background(Surface2)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
