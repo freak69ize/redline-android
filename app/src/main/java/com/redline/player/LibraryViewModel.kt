@@ -456,8 +456,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 val added = mutableListOf<VideoItem>()
                 for (hit in found) {
                     if (!existing.add(hit.uri.toString())) continue
-                    takeGrant(hit.uri)
-                    added += withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString()) }
+                    runCatching { takeGrant(hit.uri) }
+                    val item = runCatching {
+                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString()) }
+                    }.getOrNull() ?: continue
+                    added += item
                 }
                 mutate { current ->
                     val folders = listOf(FolderEntry(uri.toString(), name, false)) +
@@ -468,6 +471,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                         focusedUri = added.firstOrNull()?.uri ?: current.focusedUri,
                     )
                 }
+            } catch (_: Exception) {
+                // A file explorer can return a folder the system picker would not.
             } finally {
                 _state.value = _state.value.copy(busy = false)
             }
@@ -727,8 +732,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
-        } catch (_: SecurityException) {
-            // The picker grant still lasts for this session.
+        } catch (_: Exception) {
+            // Some explorers do not hand out a persistable grant for every file.
         }
     }
 

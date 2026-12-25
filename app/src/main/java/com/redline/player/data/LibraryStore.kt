@@ -145,6 +145,9 @@ class LibraryStore(private val context: Context) {
     }
 
     fun treeName(uri: Uri): String {
+        if (uri.scheme == "file") {
+            return File(uri.path ?: return "Folder").name.ifBlank { "Folder" }
+        }
         val id = decodeId(uri)
         return id.substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
     }
@@ -162,11 +165,20 @@ class LibraryStore(private val context: Context) {
     }
 
     fun findVideos(treeUri: Uri, excludedUris: List<String>): List<FoundVideo> {
-        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        val skip = excludedUris.map { decodeId(Uri.parse(it)) }.filter { it.isNotEmpty() }
-        val out = mutableListOf<FoundVideo>()
-        walk(root, 0, skip, out)
-        return out
+        return try {
+            val out = mutableListOf<FoundVideo>()
+            val directory = fileDirectory(treeUri)
+            if (directory != null) {
+                walkFile(directory, 0, out)
+                return out
+            }
+            val root = folderDocument(treeUri) ?: return emptyList()
+            val skip = excludedUris.map { decodeId(Uri.parse(it)) }.filter { it.isNotEmpty() }
+            walk(root, 0, skip, out)
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     fun makeItem(found: FoundVideo, sourceTree: String): VideoItem {
@@ -294,7 +306,11 @@ class LibraryStore(private val context: Context) {
 
     private fun walk(node: DocumentFile, depth: Int, skip: List<String>, out: MutableList<FoundVideo>) {
         if (depth > 6) return
-        val children = node.listFiles() ?: return
+        val children = try {
+            node.listFiles()
+        } catch (_: Exception) {
+            null
+        } ?: return
         for (child in children) {
             val id = decodeId(child.uri)
             if (skip.any { prefix -> id.startsWith(prefix) }) continue
@@ -302,6 +318,46 @@ class LibraryStore(private val context: Context) {
                 walk(child, depth + 1, skip, out)
             } else if (isVideoDoc(child.name, child.type)) {
                 out += FoundVideo(child.uri, child.name ?: "Video", child.length().coerceAtLeast(0L))
+            }
+        }
+    }
+
+    private fun fileDirectory(uri: Uri): File? {
+        if (uri.scheme != "file") return null
+        val path = uri.path ?: return null
+        val directory = File(path)
+        return directory.takeIf { it.isDirectory }
+    }
+
+    private fun folderDocument(uri: Uri): DocumentFile? {
+        val candidates = ArrayList<Uri>()
+        if (DocumentsContract.isTreeUri(uri)) candidates += uri
+        treeFromDocument(uri)?.let { if (it !in candidates) candidates += it }
+        for (candidate in candidates) {
+            val document = runCatching { DocumentFile.fromTreeUri(context, candidate) }.getOrNull() ?: continue
+            val usable = runCatching { document.isDirectory || document.canRead() }.getOrDefault(false)
+            if (usable) return document
+        }
+        return null
+    }
+
+    private fun treeFromDocument(uri: Uri): Uri? {
+        if (uri.scheme != "content" || DocumentsContract.isTreeUri(uri)) return null
+        val authority = uri.authority ?: return null
+        val documentId = runCatching {
+            if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.getDocumentId(uri) else null
+        }.getOrNull() ?: return null
+        return runCatching { DocumentsContract.buildTreeDocumentUri(authority, documentId) }.getOrNull()
+    }
+
+    private fun walkFile(directory: File, depth: Int, out: MutableList<FoundVideo>) {
+        if (depth > 6) return
+        val children = directory.listFiles() ?: return
+        for (child in children) {
+            if (child.isDirectory) {
+                walkFile(child, depth + 1, out)
+            } else if (isVideoDoc(child.name, null)) {
+                out += FoundVideo(Uri.fromFile(child), child.name, child.length().coerceAtLeast(0L))
             }
         }
     }

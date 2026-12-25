@@ -59,11 +59,10 @@ class MainActivity : ComponentActivity() {
 
     private val folderPicker = registerForActivityResult(ExplorerOpenTree(::explorerPackage)) { uri ->
         if (uri == null) return@registerForActivityResult
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        try {
-            contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: SecurityException) {
-            // The grant still lasts for this session.
+        if (uri.scheme == "content") {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         }
         if (folderExcluded) vm.excludeFolder(uri) else vm.includeFolder(uri)
     }
