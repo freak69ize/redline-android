@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.redline.player.data.Screen
 import com.redline.player.ui.RedlineApp
 import kotlinx.coroutines.launch
@@ -69,6 +70,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        pendingRowName = savedInstanceState?.getString("pendingRow").orEmpty()
+        pickingRow = savedInstanceState?.getBoolean("pickingRow") ?: false
         installFolderResultGuard()
         super.onCreate(savedInstanceState)
         vm = ViewModelProvider(this)[LibraryViewModel::class.java]
@@ -110,15 +113,23 @@ class MainActivity : ComponentActivity() {
                     runCatching { folderPicker.launch(null) }
                 },
                 onAddRow = { name ->
-                    val clean = name.trim()
-                    if (clean.isNotBlank()) vm.addRow(clean)
+                    val clean = name.trim().ifBlank { "Row" }
                     pendingRowName = clean
                     pickingRow = true
-                    runCatching { videoPicker.launch(arrayOf("video/*")) }
+                    lifecycleScope.launch {
+                        runCatching { vm.addRowNow(clean) }
+                        runCatching { videoPicker.launch(arrayOf("video/*")) }
+                    }
                 },
                 onPip = { enterPip() },
             )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingRow", pendingRowName)
+        outState.putBoolean("pickingRow", pickingRow)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {

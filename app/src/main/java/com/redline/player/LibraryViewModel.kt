@@ -396,7 +396,15 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             val added = mutableListOf<VideoItem>()
             try {
                 val existing = _state.value.videos.map { it.uri }.toMutableSet()
+                val picked = mutableListOf<Uri>()
                 for (uri in uris) {
+                    takeGrant(uri)
+                    val inside = runCatching {
+                        withContext(Dispatchers.IO) { store.findVideos(uri, emptyList()) }
+                    }.getOrDefault(emptyList())
+                    if (inside.isEmpty()) picked += uri else inside.forEach { picked += it.uri }
+                }
+                for (uri in picked) {
                     val key = uri.toString()
                     if (!existing.add(key)) continue
                     val item = runCatching {
@@ -522,14 +530,17 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addRow(name: String) {
+        viewModelScope.launch { addRowNow(name) }
+    }
+
+    suspend fun addRowNow(name: String) {
         val clean = name.trim().take(32)
         if (clean.isEmpty()) return
-        viewModelScope.launch {
-            mutate { current ->
-                val order = (current.settings.rows.maxOfOrNull { it.order } ?: 0) + 1
-                val row = ShelfRow("row-$order-${clean.hashCode().toUInt().toString(16)}", clean, order, "custom")
-                current.copy(settings = current.settings.copy(rows = current.settings.rows + row))
-            }
+        mutate { current ->
+            if (current.settings.rows.any { it.kind == "custom" && it.name == clean }) return@mutate current
+            val order = (current.settings.rows.maxOfOrNull { it.order } ?: 0) + 1
+            val row = ShelfRow("row-$order-${clean.hashCode().toUInt().toString(16)}", clean, order, "custom")
+            current.copy(settings = current.settings.copy(rows = current.settings.rows + row))
         }
     }
 

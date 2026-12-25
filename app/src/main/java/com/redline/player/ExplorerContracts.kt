@@ -19,25 +19,14 @@ class ExplorerOpenDocuments(
             .setType("*/*")
             .putExtra(Intent.EXTRA_MIME_TYPES, input)
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        return intent.targeted(context, packageName())
+        return intent.forExplorer(context, packageName())
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
-        if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
-        val uris = ArrayList<Uri>()
-        runCatching {
-            val raw = intent.dataString
-            if (!raw.isNullOrBlank()) uris += Uri.parse(raw)
-        }
-        runCatching {
-            val clip = intent.clipData ?: return@runCatching
-            for (index in 0 until clip.itemCount) {
-                val uri = clip.getItemAt(index)?.uri ?: continue
-                if (uri !in uris) uris += uri
-            }
-        }
-        return uris
+        if (intent == null) return emptyList()
+        val uris = urisFrom(intent)
+        if (uris.isNotEmpty()) return uris
+        return if (resultCode == Activity.RESULT_OK) emptyList() else emptyList()
     }
 }
 
@@ -54,43 +43,53 @@ class ExplorerOpenTree(
 ) : ActivityResultContract<Uri?, Uri?>() {
     override fun createIntent(context: Context, input: Uri?): Intent {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addCategory(Intent.CATEGORY_DEFAULT)
-            .addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
-            )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && input != null) {
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
         }
-        return intent.targeted(context, packageName())
+        return intent.forExplorer(context, packageName())
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
-        if (resultCode != Activity.RESULT_OK || intent == null) return null
-        val raw = runCatching { intent.dataString }.getOrNull()
-        if (!raw.isNullOrBlank()) return Uri.parse(raw)
-        val clip = runCatching { intent.clipData?.getItemAt(0)?.uri }.getOrNull()
-        if (clip != null) return clip
-        val extra = runCatching {
-            intent.getStringExtra("uri")
-                ?: intent.getStringExtra("path")
-                ?: intent.getStringExtra("folder")
-                ?: intent.getStringExtra("android.intent.extra.TEXT")
-        }.getOrNull()
-        if (extra.isNullOrBlank()) return null
-        return when {
-            extra.startsWith("content:") || extra.startsWith("file:") -> Uri.parse(extra)
-            extra.startsWith("/") -> Uri.fromFile(File(extra))
-            else -> null
-        }
+        if (intent == null) return null
+        return urisFrom(intent).firstOrNull()
     }
 }
 
-private fun Intent.targeted(context: Context, packageName: String?): Intent {
+private fun Intent.forExplorer(context: Context, packageName: String?): Intent {
     if (packageName.isNullOrBlank()) return this
     val scoped = Intent(this).setPackage(packageName)
     val resolved = runCatching { scoped.resolveActivity(context.packageManager) }.getOrNull()
     return if (resolved != null) scoped else this
+}
+
+private fun urisFrom(intent: Intent): List<Uri> {
+    val found = LinkedHashSet<Uri>()
+    fun add(uri: Uri?) {
+        if (uri != null) found += uri
+    }
+    fun addRaw(raw: String?) {
+        if (raw.isNullOrBlank()) return
+        when {
+            raw.startsWith("content:") || raw.startsWith("file:") -> add(Uri.parse(raw))
+            raw.startsWith("/") -> add(Uri.fromFile(File(raw)))
+        }
+    }
+    runCatching { add(intent.data) }
+    runCatching { addRaw(intent.dataString) }
+    runCatching {
+        val clip = intent.clipData ?: return@runCatching
+        for (index in 0 until clip.itemCount) add(clip.getItemAt(index)?.uri)
+    }
+    runCatching {
+        @Suppress("DEPRECATION")
+        intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.forEach { add(it) }
+    }
+    runCatching {
+        @Suppress("DEPRECATION")
+        add(intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+    }
+    for (key in listOf("uri", "path", "folder", "android.intent.extra.TEXT")) {
+        runCatching { addRaw(intent.getStringExtra(key)) }
+    }
+    return found.toList()
 }
