@@ -72,7 +72,7 @@ fun ShelfScreen(
     }
     val firstRowId = visible.firstOrNull { it.second.isNotEmpty() }?.first?.id
     val side = if (isTv) 48.dp else 16.dp
-    if (!busy && videos.isEmpty() && visible.none { it.second.isNotEmpty() }) {
+    if (!busy && videos.isEmpty() && visible.none { it.first.kind == "custom" }) {
         EmptyShelf(onAdd, modifier.padding(horizontal = side))
         return
     }

@@ -219,7 +219,6 @@ class LibraryStore(private val context: Context) {
     }
 
     fun readDuration(uri: Uri): Long {
-        if (!safeForMetadata(uri)) return 0L
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
@@ -232,7 +231,6 @@ class LibraryStore(private val context: Context) {
     }
 
     fun writeThumb(uri: Uri, id: String, durationMs: Long = 0L): String {
-        if (!safeForMetadata(uri)) return ""
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
@@ -258,39 +256,19 @@ class LibraryStore(private val context: Context) {
         }
     }
 
-    private fun safeForMetadata(uri: Uri): Boolean {
-        if (uri.scheme == "file") return true
-        val authority = uri.authority?.substringBefore(';') ?: return false
-        return authority == "com.android.externalstorage.documents" ||
-            authority == "com.android.providers.media.documents" ||
-            authority == "com.android.providers.downloads.documents" ||
-            authority == "media"
+    private fun frameAt(retriever: MediaMetadataRetriever, durationMs: Long): Bitmap? {
+        val sixMinutes = 360_000L
+        val requested = if (durationMs <= 0L || durationMs > sixMinutes) sixMinutes else (durationMs - 500L).coerceAtLeast(0L)
+        frameAtTime(retriever, requested)?.let { return it }
+        for (ms in longArrayOf(sixMinutes, 10_000L, 1_000L, 0L)) {
+            if (ms == requested || (durationMs > 0L && ms >= durationMs)) continue
+            frameAtTime(retriever, ms)?.let { return it }
+        }
+        return null
     }
 
-    private fun frameAt(retriever: MediaMetadataRetriever, durationMs: Long): Bitmap? {
-        val tries = ArrayList<Long>()
-        if (durationMs >= 180_000L) {
-            tries += 210_000L
-            tries += 180_000L
-            tries += minOf(300_000L, durationMs - 2_000L)
-        }
-        if (durationMs > 8_000L) tries += (durationMs * 3L) / 10L
-        tries += 10_000L
-        tries += 1_000L
-        tries += 0L
-        var fallback: Bitmap? = null
-        for (ms in tries.distinct()) {
-            if (durationMs > 0 && ms >= durationMs) continue
-            val frame = retriever.getFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
-                ?: continue
-            if (fallback == null) fallback = frame
-            if (!isDim(frame)) {
-                if (fallback != frame) fallback?.recycle()
-                return frame
-            }
-            if (frame != fallback) frame.recycle()
-        }
-        return fallback
+    private fun frameAtTime(retriever: MediaMetadataRetriever, ms: Long): Bitmap? {
+        return retriever.getFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
     }
 
     private fun isDim(frame: Bitmap): Boolean {

@@ -110,15 +110,11 @@ class MainActivity : ComponentActivity() {
                     runCatching { folderPicker.launch(null) }
                 },
                 onAddRow = { name ->
-                    pendingRowName = name.trim()
+                    val clean = name.trim()
+                    if (clean.isNotBlank()) vm.addRow(clean)
+                    pendingRowName = clean
                     pickingRow = true
-                    val opened = runCatching { videoPicker.launch(arrayOf("video/*")) }.isSuccess
-                    if (!opened) {
-                        val row = pendingRowName
-                        pendingRowName = ""
-                        pickingRow = false
-                        if (row.isNotBlank()) vm.addVideos(emptyList(), row)
-                    }
+                    runCatching { videoPicker.launch(arrayOf("video/*")) }
                 },
                 onPip = { enterPip() },
             )

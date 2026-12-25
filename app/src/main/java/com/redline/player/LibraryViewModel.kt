@@ -430,9 +430,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                         var rows = current.settings.rows
                         var rowId: String? = null
                         if (clean.isNotEmpty()) {
-                            val order = (rows.maxOfOrNull { it.order } ?: 0) + 1
-                            rowId = "row-$order-${clean.hashCode().toUInt().toString(16)}"
-                            rows = rows + ShelfRow(rowId, clean, order, "custom")
+                            val existingRow = rows.lastOrNull { it.kind == "custom" && it.name == clean }
+                            if (existingRow != null) {
+                                rowId = existingRow.id
+                            } else {
+                                val order = (rows.maxOfOrNull { it.order } ?: 0) + 1
+                                rowId = "row-$order-${clean.hashCode().toUInt().toString(16)}"
+                                rows = rows + ShelfRow(rowId, clean, order, "custom")
+                            }
                         }
                         val tagged = if (rowId == null) added else added.map { it.copy(rowIds = listOf(rowId)) }
                         current.copy(
@@ -464,7 +469,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     if (!existing.add(hit.uri.toString())) continue
                     runCatching { takeGrant(hit.uri) }
                     val item = runCatching {
-                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString(), readMetadata = false) }
+                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString()) }
                     }.getOrNull() ?: continue
                     added += item
                 }
