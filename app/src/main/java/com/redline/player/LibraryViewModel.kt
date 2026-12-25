@@ -529,6 +529,48 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun addFolderAsRow(uri: Uri, requestedName: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true)
+            try {
+                takeGrant(uri)
+                val folderName = runCatching { withContext(Dispatchers.IO) { store.treeName(uri) } }.getOrDefault("Folder")
+                val clean = requestedName.trim().take(32).ifBlank { folderName }.take(32).ifBlank { "Folder" }
+                val excluded = _state.value.folders.filter { it.excluded }.map { it.uri }
+                val found = runCatching { withContext(Dispatchers.IO) { store.findVideos(uri, excluded) } }.getOrDefault(emptyList())
+                val rowId = "row-${System.currentTimeMillis()}"
+                val added = mutableListOf<VideoItem>()
+                for (hit in found) {
+                    runCatching { takeGrant(hit.uri) }
+                    val item = runCatching {
+                        withContext(Dispatchers.IO) {
+                            store.makeItem(hit, uri.toString(), readMetadata = false).copy(rowIds = listOf(rowId))
+                        }
+                    }.getOrNull() ?: continue
+                    added += item
+                }
+                mutate { current ->
+                    val order = (current.settings.rows.minOfOrNull { it.order } ?: 0) - 1
+                    val row = ShelfRow(rowId, clean, order, "custom")
+                    val merged = current.videos.map { video ->
+                        val match = added.firstOrNull { it.uri == video.uri } ?: return@map video
+                        video.copy(rowIds = (video.rowIds + rowId).distinct(), sourceTree = video.sourceTree?.takeIf { it.isNotBlank() } ?: match.sourceTree)
+                    }
+                    val fresh = added.filter { item -> current.videos.none { it.uri == item.uri } }
+                    current.copy(
+                        videos = fresh + merged,
+                        settings = current.settings.copy(rows = current.settings.rows + row),
+                        focusedUri = fresh.firstOrNull()?.uri ?: current.focusedUri,
+                    )
+                }
+                if (added.isNotEmpty()) refreshThumbs(added)
+            } catch (_: Exception) {
+            } finally {
+                _state.value = _state.value.copy(busy = false)
+            }
+        }
+    }
+
     fun addRow(name: String) {
         viewModelScope.launch { addRowNow(name) }
     }

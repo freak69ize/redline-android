@@ -18,7 +18,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.lifecycleScope
 import com.redline.player.data.Screen
 import com.redline.player.ui.RedlineApp
 import kotlinx.coroutines.launch
@@ -64,9 +63,24 @@ class MainActivity : ComponentActivity() {
         if (::vm.isInitialized) vm.onUnknownSourcesReturned()
     }
 
+    private var addingRow = false
+
     private val folderPicker = registerForActivityResult(ExplorerOpenTree(::explorerPackage)) { uri ->
-        if (uri == null) return@registerForActivityResult
-        acceptFolder(uri)
+        if (uri == null) {
+            addingRow = false
+            return@registerForActivityResult
+        }
+        if (addingRow) {
+            addingRow = false
+            val name = pendingRowName
+            pendingRowName = ""
+            pickingRow = false
+            window?.decorView?.post {
+                runCatching { if (::vm.isInitialized) vm.addFolderAsRow(uri, name) }
+            }
+        } else {
+            acceptFolder(uri)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,13 +127,10 @@ class MainActivity : ComponentActivity() {
                     runCatching { folderPicker.launch(null) }
                 },
                 onAddRow = { name ->
-                    val clean = name.trim().ifBlank { "Row" }
-                    pendingRowName = clean
+                    pendingRowName = name.trim()
+                    addingRow = true
                     pickingRow = true
-                    lifecycleScope.launch {
-                        runCatching { vm.addRowNow(clean) }
-                        runCatching { videoPicker.launch(arrayOf("video/*")) }
-                    }
+                    runCatching { folderPicker.launch(null) }
                 },
                 onPip = { enterPip() },
             )
