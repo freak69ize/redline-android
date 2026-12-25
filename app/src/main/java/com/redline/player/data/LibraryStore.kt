@@ -181,19 +181,21 @@ class LibraryStore(private val context: Context) {
         }
     }
 
-    fun makeItem(found: FoundVideo, sourceTree: String): VideoItem {
+    fun makeItem(found: FoundVideo, sourceTree: String, readMetadata: Boolean = true): VideoItem {
         val id = found.uri.toString().hashCode().toUInt().toString(16)
         val title = found.name.substringBeforeLast('.').replace('_', ' ').ifBlank { found.name }
+        val duration = if (readMetadata) readDuration(found.uri) else 0L
+        val thumb = if (readMetadata) writeThumb(found.uri, id, duration) else ""
         return VideoItem(
             uri = found.uri.toString(),
             title = title,
-            durationMs = readDuration(found.uri),
+            durationMs = duration,
             sizeBytes = found.size,
             addedAt = System.currentTimeMillis(),
             favorite = false,
             favoredAt = 0L,
             positionMs = 0L,
-            thumbPath = writeThumb(found.uri, id),
+            thumbPath = thumb,
             sourceTree = sourceTree,
         )
     }
@@ -217,18 +219,20 @@ class LibraryStore(private val context: Context) {
     }
 
     fun readDuration(uri: Uri): Long {
+        if (!safeForMetadata(uri)) return 0L
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             0L
         } finally {
-            retriever.release()
+            runCatching { retriever.release() }
         }
     }
 
     fun writeThumb(uri: Uri, id: String, durationMs: Long = 0L): String {
+        if (!safeForMetadata(uri)) return ""
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
@@ -247,11 +251,20 @@ class LibraryStore(private val context: Context) {
             if (software != frame) software.recycle()
             frame.recycle()
             out.absolutePath
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             ""
         } finally {
-            retriever.release()
+            runCatching { retriever.release() }
         }
+    }
+
+    private fun safeForMetadata(uri: Uri): Boolean {
+        if (uri.scheme == "file") return true
+        val authority = uri.authority?.substringBefore(';') ?: return false
+        return authority == "com.android.externalstorage.documents" ||
+            authority == "com.android.providers.media.documents" ||
+            authority == "com.android.providers.downloads.documents" ||
+            authority == "media"
     }
 
     private fun frameAt(retriever: MediaMetadataRetriever, durationMs: Long): Bitmap? {

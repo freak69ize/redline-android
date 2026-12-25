@@ -448,7 +448,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun includeFolder(uri: Uri) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true)
-            try {
+        try {
                 val name = withContext(Dispatchers.IO) { store.treeName(uri) }
                 val excluded = _state.value.folders.filter { it.excluded }.map { it.uri }
                 val found = withContext(Dispatchers.IO) { store.findVideos(uri, excluded) }
@@ -458,7 +458,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     if (!existing.add(hit.uri.toString())) continue
                     runCatching { takeGrant(hit.uri) }
                     val item = runCatching {
-                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString()) }
+                        withContext(Dispatchers.IO) { store.makeItem(hit, uri.toString(), readMetadata = false) }
                     }.getOrNull() ?: continue
                     added += item
                 }
@@ -481,16 +481,19 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun excludeFolder(uri: Uri) {
         viewModelScope.launch {
-            val name = withContext(Dispatchers.IO) { store.treeName(uri) }
-            val prefix = withContext(Dispatchers.IO) { store.decodeId(uri) }
-            mutate { current ->
-                val videos = current.videos.filterNot { video ->
-                    val id = store.decodeId(Uri.parse(video.uri))
-                    video.sourceTree == uri.toString() || (prefix.isNotEmpty() && id.startsWith(prefix))
+            try {
+                val name = withContext(Dispatchers.IO) { store.treeName(uri) }
+                val prefix = withContext(Dispatchers.IO) { store.decodeId(uri) }
+                mutate { current ->
+                    val videos = current.videos.filterNot { video ->
+                        val id = store.decodeId(Uri.parse(video.uri))
+                        video.sourceTree == uri.toString() || (prefix.isNotEmpty() && id.startsWith(prefix))
+                    }
+                    val folders = listOf(FolderEntry(uri.toString(), name, true)) +
+                        current.folders.filterNot { it.uri == uri.toString() }
+                    current.copy(videos = videos, folders = folders)
                 }
-                val folders = listOf(FolderEntry(uri.toString(), name, true)) +
-                    current.folders.filterNot { it.uri == uri.toString() }
-                current.copy(videos = videos, folders = folders)
+            } catch (_: Exception) {
             }
         }
     }

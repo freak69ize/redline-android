@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.redline.player.data.Screen
 import com.redline.player.ui.RedlineApp
 import kotlinx.coroutines.launch
+import android.os.Looper
 import java.io.File
 import java.io.FileInputStream
 
@@ -59,15 +60,11 @@ class MainActivity : ComponentActivity() {
 
     private val folderPicker = registerForActivityResult(ExplorerOpenTree(::explorerPackage)) { uri ->
         if (uri == null) return@registerForActivityResult
-        if (uri.scheme == "content") {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        }
-        if (folderExcluded) vm.excludeFolder(uri) else vm.includeFolder(uri)
+        acceptFolder(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installFolderResultGuard()
         super.onCreate(savedInstanceState)
         vm = ViewModelProvider(this)[LibraryViewModel::class.java]
         onBackPressedDispatcher.addCallback(
@@ -100,11 +97,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onAddFolder = {
                     folderExcluded = false
-                    folderPicker.launch(null)
+                    runCatching { folderPicker.launch(null) }
                 },
                 onExcludeFolder = {
                     folderExcluded = true
-                    folderPicker.launch(null)
+                    runCatching { folderPicker.launch(null) }
                 },
                 onAddRow = { name ->
                     pendingRowName = name.trim()
@@ -112,6 +109,59 @@ class MainActivity : ComponentActivity() {
                 },
                 onPip = { enterPip() },
             )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        consumePendingFolder()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        try {
+            super.onActivityResult(requestCode, resultCode, data)
+        } catch (_: Throwable) {
+            val raw = runCatching { data?.dataString }.getOrNull() ?: return
+            acceptFolder(Uri.parse(raw))
+        }
+    }
+
+    private fun acceptFolder(uri: Uri) {
+        val view = window?.decorView ?: return
+        view.post {
+            runCatching {
+                if (!::vm.isInitialized) return@post
+                if (uri.scheme == "content") {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                if (folderExcluded) vm.excludeFolder(uri) else vm.includeFolder(uri)
+            }
+        }
+    }
+
+    private fun consumePendingFolder() {
+        val file = File(filesDir, "pending-folder.txt")
+        if (!file.exists()) return
+        val raw = runCatching { file.readText() }.getOrNull()
+        runCatching { file.delete() }
+        if (raw.isNullOrBlank() || !::vm.isInitialized) return
+        acceptFolder(Uri.parse(raw))
+    }
+
+    private fun installFolderResultGuard() {
+        if (folderGuardInstalled) return
+        folderGuardInstalled = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            val folder = if (thread == Looper.getMainLooper().thread) folderFromDeliveryCrash(error) else null
+            if (folder != null) {
+                runCatching { File(filesDir, "pending-folder.txt").writeText(folder) }
+                window?.decorView?.post { consumePendingFolder() }
+            } else {
+                previous?.uncaughtException(thread, error)
+            }
         }
     }
 
@@ -267,5 +317,23 @@ class MainActivity : ComponentActivity() {
         )
         session.commit(pending.intentSender)
         session.close()
+    }
+
+    companion object {
+        private var folderGuardInstalled = false
+
+        private fun folderFromDeliveryCrash(error: Throwable): String? {
+            val text = buildString {
+                var current: Throwable? = error
+                while (current != null) {
+                    append(current.message)
+                    append('\n')
+                    current = current.cause
+                }
+            }
+            if (!text.contains("delivering result")) return null
+            val match = Regex("dat=(\\S+)").find(text) ?: return null
+            return match.groupValues[1].trimEnd('}', ')')
+        }
     }
 }
